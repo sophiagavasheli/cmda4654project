@@ -317,10 +317,12 @@ knn_test_summary <- descriptive_stat_threshold(crime_test_rates, y_test_scores, 
 
 Which cities have unusual combinations of crime rates?
 
-- We used eight crime rates per 100,000 residents and scale them using the
+- We use eight crime rates per 100,000 residents and scale them using the
   training data.
-- We set `k = 5` and used Euclidean distance between the scaled crime rates.
-- We left out each city itself when finding the training cutoff at the 95th percentile.
+- We set `k = 5`, so the score is the Euclidean distance to the fifth
+  nearest training city.
+- We use the 95th percentile of the training scores as the cutoff. To find
+  this cutoff, we leave out each city's distance to itself.
 
 ```{r knn-counts}
 train_counts <- count_stat(y_train_pred)
@@ -337,13 +339,13 @@ kable(
 ## KNN Outlier Scores and Cutoff
 
 ```{r knn-score-histogram, fig.width=7, fig.height=3.5, out.width="78%", fig.align="center"}
-knn_histogram(y_train_scores, "Histogram with 'auto' bins",
+knn_histogram(y_train_scores, "KNN scores for training cities",
               "KNN outlier score (standardized distance)", threshold)
 ```
 
-The dashed line is our cutoff of `r round(threshold, 2)`. We use this same
-cutoff for the test cities. We scored the training cities
-again for this plot, so each one can match itself at distance zero.
+The dashed line marks the cutoff of `r round(threshold, 2)`. For this plot,
+we score the training cities again, so each city can count itself as a
+neighbor at distance zero. We flag test cities with scores above the cutoff.
 
 ## Descriptive Statistics by KNN Flag
 
@@ -362,7 +364,7 @@ knitr::kable(
 )
 ```
 
-The crime rates are averages for each group of test cities, per 100,000 residents.
+For each group of test cities, we report the average crime rates per 100,000 residents.
 
 ## Visualizing Cities Flagged by KNN
 
@@ -370,7 +372,7 @@ The crime rates are averages for each group of test cities, per 100,000 resident
 knn_scatter(knn_data$crime_test, y_test_pred)
 ```
 
-This shows just robbery and burglary, but KNN uses all eight rates.
+We plot robbery and burglary here. KNN uses all eight rates to flag cities.
 
 ## Combining KNN Scores by Average
 
@@ -385,17 +387,19 @@ average_test_summary <- descriptive_stat_threshold(
 ```
 
 ```{r knn-average-histogram, fig.width=7, fig.height=3.35, out.width="74%", fig.align="center"}
-knn_histogram(knn_combined$train, "Combination by average",
+knn_histogram(knn_combined$train, "Average KNN scores for training cities",
               "Average standardized KNN score", threshold = 1)
 ```
 
-We try 20 values of `k` from 10 to 200 in steps of 10. We scale the
-scores for each `k` and then average them for each city.
-We flag
+We try 20 values of `k` from 10 to 200 in steps of 10. For each `k`, we
+standardize the scores using the training data. Then we average the 20 scores
+for each city.
+
+With a cutoff of 1, we flag
 `r sum(average_train_summary$Count[average_train_summary$Group == "Outlier"])`
-training cities at 1 and
+training cities. With a cutoff of 0.5, we flag
 `r sum(average_test_summary$Count[average_test_summary$Group == "Outlier"])`
-test cities at 0.5.
+test cities.
 
 # 5. Interpretations
 

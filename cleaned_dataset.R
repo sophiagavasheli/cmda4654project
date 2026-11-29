@@ -85,6 +85,3 @@ dim(crime)
 
 #stores the names of the crime rate columns
 rate_vars <- paste0(crime_vars, "_rate")
-
-#standardizes crime rates so that all variables are on the same scale
-crime_scaled <- scale(crime[, rate_vars])

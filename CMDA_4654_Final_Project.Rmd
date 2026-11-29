@@ -1,0 +1,168 @@
+---
+title: "CMDA-4654  \n Anomaly Detection"
+subtitle: "Final Project"
+author: "Diya Kohli"
+date: "11/28/26"
+output:
+  pdf_document:
+    highlight: kate
+keep_tex: no
+number_sections: no
+html_document:
+  df_print: paged
+geometry: margin = 0.5in
+header-includes:
+- \usepackage{booktabs}
+- \usepackage{longtable}
+- \usepackage{array}
+- \usepackage{multirow}
+- \usepackage{wrapfig}
+- \usepackage{float}
+- \usepackage{colortbl}
+- \usepackage{pdflscape}
+- \usepackage{tabu}
+- \usepackage{threeparttable}
+- \usepackage{threeparttablex}
+- \usepackage[normalem]{ulem}
+- \usepackage{makecell}
+- \usepackage{xcolor}
+editor_options:
+  chunk_output_type: console
+documentclass: article
+urlcolor: blue
+---
+  
+<!-- The above is set to automatically compile to a .pdf file.   -->
+<!-- It will only succeed if LaTeX is installed. -->
+
+
+```{r setup, include=FALSE}
+# This is the setup chunk
+#  Here you can set global options for the entire document
+
+library(knitr) # I recommend doing this here
+
+# Although you can call functions from a library using the following notation
+#  without loading the entire library.
+knitr::opts_chunk$set(echo = TRUE,
+                      comment = NA, # Recommended
+                      fig.path = "./figures/",  # Store all figures here in relative path (make the folder first)
+                      fig.align = "center",
+                      fig.width = 7,
+                      fig.height = 7,
+                      message = FALSE, # Turn off load messages
+                      warning = FALSE, # Turn off warnings
+                      R.options = list(width = 100))
+
+```
+
+\clearpage
+
+```{r include=FALSE}
+# You should not echo this chunk.
+# include=FALSE does more than echo=FALSE, it actually does: echo=FALSE, results='hide', message=FALSE, warning=FALSE, fig.show='hide'
+
+# You should set your working directory at the very beginning of your R Markdown file
+# setwd("~/Dropbox/teaching/FA2020/CMDA_4654/homework/homework1/")
+
+# In linux ~/ is shorthand for /home/username/
+# You should type things out properly for your system
+# Mac: /Users/username/Documents/CMDA4654/Lectures/Lecture_03/.../
+# Windows: C:/Users/username/Documents/etc/Lecture/Lecture_03/.../
+
+
+```
+
+
+```{r}
+#read in the dataset
+crime <- read.csv("CIUS_Table_8_Offenses_Known_to_Law_Enforcement_by_State_by_City_2025.csv", skip = 3)
+```
+
+```{r, eval = FALSE}
+#check
+head(crime)
+dim(crime)
+```
+
+```{r}
+#removes footnotes and empty city rows
+crime <- crime[!is.na(crime$City) & crime$City != "", ]
+
+#removes extra column
+crime$X <- NULL
+```
+
+```{r}
+#renames columns for simplicity
+colnames(crime) <- c(
+  "state", "city", "population", "violent_crime",
+  "murder", "rape", "robbery", "aggravated_assault",
+  "property_crime", "burglary", "larceny_theft",
+  "motor_vehicle_theft", "arson"
+)
+```
+
+```{r}
+#converts variables to numeric as some were imported as strings
+crime[, 3:13] <- lapply(crime[, 3:13], function(x) {
+  as.numeric(gsub(",", "", x))
+})
+```
+
+```{r, eval = FALSE}
+#check
+colSums(is.na(crime))
+sum(duplicated(crime))
+sum(is.na(crime$state) | crime$state == "")
+sum(crime$population <= 0, na.rm = TRUE)
+
+```
+
+```{r}
+#removes observations with missing arson values
+crime <- crime[!is.na(crime$arson), ]
+
+#removes aggregate crime totals (violent_crime and property_crime) to avoid redundancy
+crime <- subset(crime, select = -c(violent_crime, property_crime))
+
+#removes observations with invalid population values
+crime <- subset(crime, population > 0)
+```
+
+```{r}
+#excludes cities with fewer than 10,000 residents because a small number
+#of crimes can cause disproportionately high crime rates.
+crime <- subset(crime, population >= 10000)
+```
+
+```{r}
+#stores the crime category names in a vector to calculate rates for each category
+crime_vars <- c("murder", "rape", "robbery",
+                "aggravated_assault", "burglary",
+                "larceny_theft", "motor_vehicle_theft",
+                "arson")
+
+#calculates crime rates per 100,000 residents to account
+#for differences in population sizes across cities
+for (v in crime_vars) {
+  crime[[paste0(v, "_rate")]] <- 
+    (crime[[v]] / crime$population) * 100000
+}
+```
+
+```{r}
+#check
+dim(crime)
+colSums(is.na(crime))
+
+head(crime)
+```
+
+```{r}
+#stores the names of the crime rate columns
+rate_vars <- paste0(crime_vars, "_rate")
+
+#standardizes crime rates so that all variables are on the same scale
+crime_scaled <- scale(crime[, rate_vars])
+```

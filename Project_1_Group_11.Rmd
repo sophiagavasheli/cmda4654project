@@ -23,6 +23,7 @@ library(readr)
 library(dplyr)
 library(ggplot2)
 library(patchwork)
+library(FNN)
 
 
 knitr::opts_chunk$set(echo = FALSE)
@@ -85,7 +86,7 @@ text
 text
 
 ## K-nearest Neighbor Outliers
-text 
+text
 
 ## Histogram-Based Outlier Score
 text
@@ -292,18 +293,109 @@ p1 + p2
 
 # 4. Real Dataset Example Part 2
 
-## slide 1
+## KNN Baseline for City Crime Rates
 
-## slide 2
+```{r knn-model, include=FALSE}
+source("knn.R", local = TRUE)
+knn_data <- prepare_crime_knn(
+  "CIUS_Table_8_Offenses_Known_to_Law_Enforcement_by_State_by_City_2025.csv"
+)
+X_train <- knn_data$X_train
+X_test <- knn_data$X_test
 
+knn <- knn_fit(X_train, k = 5, contamination = 0.05)
+y_train_scores <- knn_scores(X_train, knn$k, query = X_train)
+y_test_scores <- knn_scores(X_train, knn$k, query = X_test)
+threshold <- knn$threshold
+y_train_pred <- as.integer(y_train_scores > threshold)
+y_test_pred <- as.integer(y_test_scores > threshold)
 
-## slide 3
+crime_train_rates <- knn_data$crime_train[knn_data$rate_vars]
+crime_test_rates <- knn_data$crime_test[knn_data$rate_vars]
+knn_test_summary <- descriptive_stat_threshold(crime_test_rates, y_test_scores, threshold)
+```
 
+Which cities have unusual combinations of crime rates?
 
-## slide 4
+- We used eight crime rates per 100,000 residents and scale them using the
+  training data.
+- We set `k = 5` and used Euclidean distance between the scaled crime rates.
+- We left out each city itself when finding the training cutoff at the 95th percentile.
 
+```{r knn-counts}
+train_counts <- count_stat(y_train_pred)
+test_counts <- count_stat(y_test_pred)
+kable(
+  data.frame(Split = c("Training", "Test"),
+             Normal = c(train_counts[1], test_counts[1]),
+             Outlier = c(train_counts[2], test_counts[2])),
+  align = "lrr",
+  caption = "Number of cities in each group"
+)
+```
 
-## slide 5
+## KNN Outlier Scores and Cutoff
+
+```{r knn-score-histogram, fig.width=7, fig.height=3.5, out.width="78%", fig.align="center"}
+knn_histogram(y_train_scores, "Histogram with 'auto' bins",
+              "KNN outlier score (standardized distance)", threshold)
+```
+
+The dashed line is our cutoff of `r round(threshold, 2)`. We use this same
+cutoff for the test cities. We scored the training cities
+again for this plot, so each one can match itself at distance zero.
+
+## Descriptive Statistics by KNN Flag
+
+```{r knn-descriptive-table}
+knitr::kable(
+  knn_test_summary[, c("Group", "Count", "Count %", "murder_rate", "rape_rate",
+                       "robbery_rate", "aggravated_assault_rate")],
+  col.names = c("Group", "Count", "Count (%)", "Murder", "Rape",
+                "Robbery", "Aggrav. assault"), digits = 2
+)
+knitr::kable(
+  knn_test_summary[, c("Group", "burglary_rate", "larceny_theft_rate",
+                       "motor_vehicle_theft_rate", "arson_rate", "Anomaly_Score")],
+  col.names = c("Group", "Burglary", "Larceny theft", "Vehicle theft",
+                "Arson", "KNN score"), digits = 2
+)
+```
+
+The crime rates are averages for each group of test cities, per 100,000 residents.
+
+## Visualizing Cities Flagged by KNN
+
+```{r knn-scatter-plot, fig.width=7, fig.height=4, out.width="78%", fig.align="center"}
+knn_scatter(knn_data$crime_test, y_test_pred)
+```
+
+This shows just robbery and burglary, but KNN uses all eight rates.
+
+## Combining KNN Scores by Average
+
+```{r knn-average-model, include=FALSE}
+knn_combined <- knn_average(X_train, X_test)
+average_train_summary <- descriptive_stat_threshold(
+  crime_train_rates, knn_combined$train, threshold = 1
+)
+average_test_summary <- descriptive_stat_threshold(
+  crime_test_rates, knn_combined$test, threshold = 0.5
+)
+```
+
+```{r knn-average-histogram, fig.width=7, fig.height=3.35, out.width="74%", fig.align="center"}
+knn_histogram(knn_combined$train, "Combination by average",
+              "Average standardized KNN score", threshold = 1)
+```
+
+We try 20 values of `k` from 10 to 200 in steps of 10. We scale the
+scores for each `k` and then average them for each city.
+We flag
+`r sum(average_train_summary$Count[average_train_summary$Group == "Outlier"])`
+training cities at 1 and
+`r sum(average_test_summary$Count[average_test_summary$Group == "Outlier"])`
+test cities at 0.5.
 
 # 5. Interpretations
 
@@ -334,7 +426,7 @@ Chandola, V., Banerjee, A., & Kumar, V. (2009). Anomaly detection: A survey. ACM
 Goldstein, M., & Dengel, A. (2012). Histogram-based Outlier Score (HBOS): A fast Unsupervised Anomaly Detection Algorithm.
 
 
-Kuo, C. (2024). Handbook of Anomaly Detection (2nd ed.). Innovation Press.
+Kuo, C. (2024). Handbook of Anomaly Detection (2nd ed.). Innovation Press. Chapter 8, K-nearest neighbor.
 
 
 Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). Isolation Forest. 2008 Eighth IEEE International Conference on Data Mining, 413–422. https://doi.org/10.1109/ICDM.2008.17

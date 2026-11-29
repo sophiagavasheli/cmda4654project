@@ -181,6 +181,21 @@ The four methods we'll be covering today are unsupervised algorithms:
 
 *Source: Goldstein and Dengel (2012)*
 
+## HBOS Calculations
+
+The density of an observation $x_i$ is 
+$$f_i(x_i)  = \frac{\text{number of observations in the bin}}{\text{total number of observations * bin width}}$$
+For all $j$ features, the anomaly score of $x_i$ is 
+$$HBOS(x_i)=\sum_{j=1}^{d}-\log(f_j(x_{ij}))$$
+The negative logarithm makes low-density regions contribute large positive scores
+
+  - High HBOS score = observation falls in an uncommon region of the distribution
+
+  - Low HBOS score = observation falls in an common region of the distribution
+
+Because of the scoring, an observation can be anomalous because of one unusual feature
+
+
 # 2. Baby Example
 
 ## Implementing HBOS with Iris

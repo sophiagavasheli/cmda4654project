@@ -42,15 +42,30 @@ knitr::opts_chunk$set(comment = "") # removes ## in output
 
 ## Motivation
 
-motivation
+**What is Anomaly Detection?**
 
-Types of Anomalies
+- The process of identifying observations that deviate significantly
+  from expected patterns in data.
+- Particularly useful when labeled examples of anomalies are limited
+  or unavailable.
 
-- point anomaly
+**Why is it important?**
 
-- contextual anomaly
+- Fraud detection in financial transactions
+- Intrusion detection in cybersecurity
+- Fault detection in manufacturing
+- Identification of unusual patterns in crime data
 
-- collective anomaly
+**Types of Anomalies**
+
+- **Point Anomaly:** An individual observation that is unusual
+  relative to the rest of the data.
+- **Contextual Anomaly:** An observation that is unusual within
+  a specific context.
+- **Collective Anomaly:** A group of observations that are unusual
+  when considered together.
+
+*Source: Chandola et al. (2009)*
 
 ## Overview of Methods
 
@@ -79,17 +94,92 @@ The four methods we'll be covering today are unsupervised algorithms:
 - Histogram-based outlier scores
 
 ## Isolation Forests
-text
+
+**Main Idea:** Anomalies are easier to isolate than normal observations.
+
+**How it Works:**
+
+- Randomly selects features and split values to construct trees.
+- Anomalies typically require fewer splits to isolate.
+- Shorter average path lengths indicate more anomalous observations.
+
+**Advantages:**
+
+- Computationally efficient for large datasets.
+- Does not require assumptions about the data distribution.
+
+**Limitations:**
+
+- Results can vary due to random splitting.
+
+*Source: Liu et al. (2008)*
 
 
 ## Local Outlier Factors
-text
+
+**Main Idea:** Anomalies have lower local density than their neighbors.
+
+**How it Works:**
+
+- Identifies the nearest neighbors of each observation.
+- Estimates the local density surrounding each observation.
+- Compares its density to the densities of its neighbors.
+- Higher LOF scores indicate more anomalous observations.
+
+**Advantages:**
+
+- Can identify anomalies in regions with different densities.
+
+**Limitations:**
+
+- Sensitive to the choice of the number of neighbors.
+
+*Source: Breunig et al. (2000)*
 
 ## K-nearest Neighbor Outliers
-text
+
+**Main Idea:** Anomalies are farther away from their nearest neighbors.
+
+**How it Works:**
+
+- Calculates distances between observations.
+- Identifies the k nearest neighbors of each observation.
+- Uses neighbor distances to calculate an anomaly score.
+- Larger distances indicate more anomalous observations.
+
+**Advantages:**
+
+- Simple to understand and implement.
+- Provides a useful baseline for comparison.
+
+**Limitations:**
+
+- Sensitive to feature scaling and the choice of k.
+
+*Source: Ramaswamy et al. (2000)*
 
 ## Histogram-Based Outlier Score
-text
+
+**Main Idea:** Anomalies occur in regions of low feature density.
+
+**How it Works:**
+
+- Constructs a histogram for each feature.
+- Estimates the density of each histogram bin.
+- Assigns higher anomaly scores to observations in low-density bins.
+- Combines scores across features.
+
+**Advantages:**
+
+- Fast and computationally efficient.
+- Easy to interpret and implement.
+
+**Limitations:**
+
+- Assumes features are independent.
+- Sensitive to histogram bin selection.
+
+*Source: Goldstein and Dengel (2012)*
 
 # 2. Baby Example
 

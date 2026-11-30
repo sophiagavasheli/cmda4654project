@@ -481,6 +481,30 @@ knitr::kable(
 )
 ```
 
+## Code for Histogram
+
+\footnotesize
+
+```{r, eval=FALSE, echo=TRUE}
+#plots the distribution of testing anomaly scores
+iforest_hist <- ggplot(iforest_results, aes(x = score)) +
+  geom_histogram(bins = 30, fill = "navyblue", color = "white") +
+  geom_vline(
+    xintercept = iforest_threshold,
+    color = "maroon", linetype = "dashed",
+    linewidth = 1.2
+  ) +
+  labs(
+    title = "Distribution of Isolation Forest Anomaly Scores",
+    x = "Anomaly Score",
+    y = "Number of Cities"
+  ) +
+  theme_classic()
+```
+
+\normalsize
+
+
 ## Comparing Normal and Outlier Cities
 
 \begin{columns}[T]
@@ -530,6 +554,26 @@ knitr::kable(
 - Outlier cities have higher average murder, robbery, and aggravated assault rates
 - The average murder rate is approximately seven times higher, while the average robbery rate is more than
   five times higher among outlier cities
+
+## Code for Summary Statistics
+
+\footnotesize
+
+```{r, eval=FALSE, echo=TRUE}
+#calculates summary statistics for normal cities and outliers
+iforest_stats <- iforest_results %>%
+  mutate(Group = ifelse(anomaly == 1, "Outlier", "Normal")) %>%
+  group_by(Group) %>%
+  summarise(
+    Count = n(),
+    Percentage = 100 * n() / nrow(iforest_results),
+    across(all_of(rate_vars), mean),
+    Anomaly_Score = mean(score)
+  ) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+```
+
+\normalsize
 
 
 ## Crime Rate Scatterplot

@@ -99,6 +99,8 @@ The three methods we'll be covering today are unsupervised algorithms:
 - K-nearest Neighbor Outliers (baseline method)
 - Histogram-Based Outlier Score
 
+*Source: Kuo (2024)*
+
 ## Isolation Forests
 
 **Main Idea:** Anomalies are easier to isolate than normal observations.
@@ -273,10 +275,9 @@ hbos_predict <- function(model, X) {
 ```{r, echo=TRUE}
 hbos_model <- hbos_fit(X_scaled, n_bins = 10)
 iris_scores <- hbos_predict(hbos_model, X_scaled)
-contamination <- 0.05 # assume 5% of data is an anomaly
 
-# determine threshold for what's considered an anomaly
-threshold <- quantile(iris_scores, probs = 1 - contamination)
+# determine threshold for what's considered an anomaly, 95th percentile
+threshold <- quantile(iris_scores, 0.95)
 
 # flag observations above the threshold
 iris_pred <- ifelse(iris_scores > threshold, 1, 0)
@@ -386,8 +387,10 @@ p1 + p2
 - After cleaning, the dataset contains 3,573 cities with
   populations of at least 10,000
 - Eight crime categories are used to identify unusual crime patterns
+  - Murder, rape, robbery, aggravated assault, burglary, larceny theft, motor vehicle theft and arson
 - Crime rates are calculated per 100,000 residents to account
   for differences in population size
+  - *Data cleaning code in appendix*
 
 **Research Questions**
 
@@ -400,7 +403,7 @@ p1 + p2
 
 ---
 
-## Model Setup
+## Data Setup
 
 ```{r, include=FALSE}
 source("iso_forest.r", local = TRUE)
@@ -408,9 +411,27 @@ source("iso_forest.r", local = TRUE)
 
 - We split the dataset into training and testing sets (50/50)
 - The model uses all eight crime rate variables
+- We'll use the `isotree` library
 
+\normalsize
 
-\smallskip
+```{r, eval=FALSE, echo=TRUE}
+source("cleaned_dataset.R") # cleaned dataset is called crime
+
+#splits the cities into training and testing sets
+set.seed(123)
+
+train_rows <- sample.int(nrow(crime), floor(nrow(crime)/2))
+
+crime_train <- crime[train_rows, ]
+crime_test <- crime[-train_rows, ]
+
+#selects the crime rate variables
+X_train <- crime_train[, rate_vars]
+X_test <- crime_test[, rate_vars]
+```
+
+## Model Setup
 
 ```{r, eval=FALSE, echo=TRUE}
 #constructs the isolation forest
@@ -435,7 +456,6 @@ test_pred <- as.integer(test_scores > iforest_threshold)
 - We use the 95th percentile of training scores as the cutoff
 - Cities are classified as normal or anomalous
 
---- 
 
 ## Classifying and Ranking Anomalous Cities
 
@@ -459,35 +479,19 @@ iforest_results <- data.frame(
 iforest_results <- iforest_results[
   order(iforest_results$score, decreasing = TRUE), ]
 
-head(iforest_results[, c("city", "state", "score", "anomaly")], 10)
+kable(head(iforest_results[, c("city", "state", "score", "anomaly")], 10), caption = "Top 10 Anomalous Cities")
 ```
 \normalsize
 
+## Top 10 Anomalous Cities
+
+```{r}
+kable(head(iforest_results[, c("city", "state", "score", "anomaly")], 10), caption = "Top 10 Anomalous Cities")
+```
+
+
 ## Anomaly Score Histogram
-```{r, echo=FALSE, fig.width=8, fig.height=3.5}
-iforest_hist
-```
-
-- The dashed line represents the anomaly cutoff of 0.570
-- Cities with anomaly scores above this cutoff are classified as outliers
-
-```{r, echo=FALSE}
-knitr::kable(
-  data.frame(
-    Split = c("Training", "Testing"),
-    Normal = c(sum(train_pred == 0), sum(test_pred == 0)),
-    Outlier = c(sum(train_pred == 1), sum(test_pred == 1))
-  ),
-  align = "lrr"
-)
-```
-
-## Code for Histogram
-
-\footnotesize
-
-```{r, eval=FALSE, echo=TRUE}
-#plots the distribution of testing anomaly scores
+```{r, eval = FALSE, echo = TRUE}
 iforest_hist <- ggplot(iforest_results, aes(x = score)) +
   geom_histogram(bins = 30, fill = "navyblue", color = "white") +
   geom_vline(
@@ -501,9 +505,48 @@ iforest_hist <- ggplot(iforest_results, aes(x = score)) +
     y = "Number of Cities"
   ) +
   theme_classic()
+
 ```
 
-\normalsize
+## Anomaly Score Histogram
+```{r, echo=FALSE, fig.width=8, fig.height=3.4}
+iforest_hist
+```
+
+- The dashed line represents the anomaly cutoff of 0.570
+- Cities with anomaly scores above this cutoff are classified as outliers
+
+## Training and Testing Predictions
+
+```{r, echo = TRUE}
+kable(data.frame(
+    Split = c("Training", "Testing"),
+    Normal = c(sum(train_pred == 0), sum(test_pred == 0)),
+    Outlier = c(sum(train_pred == 1), sum(test_pred == 1))),
+  align = "lrr", caption = "Breakdown of Training and Testing Predictions"
+)
+```
+
+## Summary Statistics
+
+```{r, eval = FALSE, echo = TRUE}
+#calculates summary statistics for normal cities and outliers
+iforest_stats <- iforest_results %>%
+  mutate(Group = ifelse(anomaly == 1, "Outlier", "Normal")) %>%
+  group_by(Group) %>%
+  summarise(
+    Count = n(),
+    Percentage = 100 * n() / nrow(iforest_results),
+    across(all_of(rate_vars), mean),
+    Anomaly_Score = mean(score)
+  ) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2)))
+
+kable(t(iforest_stats), format = "latex", col.names = NULL, escape = TRUE)
+
+kable(head(iforest_results[, c("city", "state", "score")], 5), format = "latex",
+  col.names = c("City", "State", "Score"), digits = 3, row.names = FALSE, escape = TRUE)
+```
 
 
 ## Comparing Normal and Outlier Cities
@@ -517,12 +560,8 @@ iforest_hist <- ggplot(iforest_results, aes(x = score)) +
 \scriptsize
 
 ```{r, echo=FALSE, results='asis'}
-knitr::kable(
-  t(iforest_stats),
-  format = "latex",
-  col.names = NULL,
-  escape = TRUE
-)
+kable(t(iforest_stats),
+  format = "latex", col.names = NULL, escape = TRUE)
 ```
 
 \end{column}
@@ -534,7 +573,7 @@ knitr::kable(
 \scriptsize
 
 ```{r, echo=FALSE, results='asis'}
-knitr::kable(
+kable(
   head(iforest_results[, c("city", "state", "score")], 5),
   format = "latex",
   col.names = c("City", "State", "Score"),
@@ -556,41 +595,7 @@ knitr::kable(
 - The average murder rate is approximately seven times higher, while the average robbery rate is more than
   five times higher among outlier cities
 
-## Code for Summary Statistics
-
-\footnotesize
-
-```{r, eval=FALSE, echo=TRUE}
-#calculates summary statistics for normal cities and outliers
-iforest_stats <- iforest_results %>%
-  mutate(Group = ifelse(anomaly == 1, "Outlier", "Normal")) %>%
-  group_by(Group) %>%
-  summarise(
-    Count = n(),
-    Percentage = 100 * n() / nrow(iforest_results),
-    across(all_of(rate_vars), mean),
-    Anomaly_Score = mean(score)
-  ) %>%
-  mutate(across(where(is.numeric), ~ round(.x, 2)))
-```
-
-\normalsize
-
-
 ## Crime Rate Scatterplot
-
-```{r echo=FALSE, fig.width=8, fig.height=3.2, out.width="85%"}
-iforest_scatter
-```
-
-- The blue points represent normal cities, while the maroon
-  points represent outlier cities
-- Some outliers appear close to normal cities because
-  the scatterplot shows only two of the eight crime
-  rates used by Isolation Forest
-
-
-## Code for Scatterplot
 
 \footnotesize
 
@@ -615,48 +620,124 @@ iforest_scatter <- ggplot(
 ```
 
 \normalsize
----
+
+## Crime Rate Scatterplot
+
+```{r echo=FALSE, fig.width=8, fig.height=3.2, out.width="85%"}
+iforest_scatter
+```
+
+- The blue points represent normal cities, while the maroon
+  points represent outlier cities
+- Some outliers appear close to normal cities because
+  the scatterplot shows only two of the eight crime
+  rates used by Isolation Forest
+
 
 # 4. Real Dataset Example Part 2: KNN
 
 
-## KNN Baseline for City Crime Rates
+## Data Setup
 
-```{r knn-model, include=FALSE}
-source("knn.R", local = TRUE)
-knitr::read_chunk("knn.R")
+```{r, echo = TRUE}
+source("knn.R")
 
-knn_data <- prepare_crime_knn(
-  "CIUS_Table_8_Offenses_Known_to_Law_Enforcement_by_State_by_City_2025.csv"
+# crime rate variables (from data cleaning code)
+rate_vars <- paste0(crime_vars, "_rate")
+
+# split cities into training and test sets
+set.seed(123)
+train_rows <- sample.int(nrow(crime), floor(nrow(crime) / 2))
+
+crime_train <- crime[train_rows, ]
+crime_test <- crime[-train_rows, ]
+
+# standardize using training means and standard deviations
+X_train <- scale(crime_train[rate_vars])
+
+X_test <- scale(
+  crime_test[rate_vars],
+  center = attr(X_train, "scaled:center"),
+  scale = attr(X_train, "scaled:scale")
 )
-X_train <- knn_data$X_train
-X_test <- knn_data$X_test
 ```
 
-```{r knn-predictions, include=FALSE}
-knn <- knn_fit(X_train, k = 5, contamination = 0.05)
-y_train_scores <- knn_scores(X_train, knn$k, query = X_train)
+## Model Fitting Functions
+
+```{r, echo = TRUE}
+# use the distance to the kth nearest neighbor as the score
+knn_scores <- function(X, k = 5, query = NULL) {
+  X <- as.matrix(X)
+  if (is.null(query)) {
+    # leave out the city itself when scoring the training data for the cutoff
+    distances <- FNN::get.knn(X, k = k)$nn.dist
+  } else {
+    distances <- FNN::get.knnx(X, as.matrix(query), k = k)$nn.dist
+  }
+  distances[, k]
+}
+
+# find the cutoff from the training scores
+knn_fit <- function(X_train, k = 5) {
+  decision_scores <- knn_scores(X_train, k)
+  threshold <- quantile(decision_scores, 0.95, names = FALSE) #95th percentile
+  list(k = k, decision_scores = decision_scores, threshold = threshold)
+}
+
+# helper function to count statistics
+count_stat <- function(pred) {
+  table(factor(pred, levels = 0:1))
+}
+```
+
+## Helper Functions
+
+```{r, echo = TRUE}
+# counts each group and get the average rates and scores
+descriptive_stat_threshold <- function(X, pred_score, threshold) {
+  group <- ifelse(pred_score < threshold, "Normal", "Outlier")
+  counts <- table(group)
+  means <- aggregate(
+    cbind(as.data.frame(X), Anomaly_Score = pred_score),
+    by = list(Group = group), FUN = mean
+  )
+  data.frame(
+    Group = means$Group,
+    Count = as.integer(counts[means$Group]),
+    "Count %" = round(100 * as.numeric(counts[means$Group]) / length(group), 2),
+    round(means[-1], 2),
+    check.names = FALSE
+  )
+}
+```
+
+## Fitting Model
+
+```{r, echo = TRUE, eval = TRUE, results = 'hide'}
+knn <- knn_fit(X_train, k = 5)
+y_train_scores <- knn$decision_scores
+
+# test scores are measured against the training cities
 y_test_scores <- knn_scores(X_train, knn$k, query = X_test)
+
 threshold <- knn$threshold
+
 y_train_pred <- as.integer(y_train_scores > threshold)
 y_test_pred <- as.integer(y_test_scores > threshold)
+
+crime_train_rates <- crime_train[rate_vars]
+crime_test_rates <- crime_test[rate_vars]
+
+knn_test_summary <- descriptive_stat_threshold(crime_test_rates, y_test_scores, threshold)
+
+train_counts <- count_stat(y_train_pred)
+test_counts <- count_stat(y_test_pred)
+kable(data.frame(Split = c("Training", "Test"),
+             Normal = c(train_counts[1], test_counts[1]),
+             Outlier = c(train_counts[2], test_counts[2])),
+  align = "lrr", caption = "Number of cities in each group")
 ```
 
-```{r knn-table-data, include=FALSE}
-crime_train_rates <- knn_data$crime_train[knn_data$rate_vars]
-crime_test_rates <- knn_data$crime_test[knn_data$rate_vars]
-knn_test_summary <- descriptive_stat_threshold(
-  crime_test_rates, y_test_scores, threshold
-)
-```
-
-```{r knn-show-score-code, ref.label="knn-score-code", echo=TRUE, eval=FALSE}
-```
-
-## KNN Baseline for City Crime Rates
-
-```{r knn-show-count-code, ref.label=c("knn-predictions", "knn-count-code", "knn-counts"), echo=TRUE, eval=FALSE}
-```
 
 ## KNN Baseline for City Crime Rates
 
@@ -664,16 +745,14 @@ Which cities have unusual combinations of crime rates?
 
 - We use eight crime rates per 100,000 residents and scale them using the
   training data.
+  
 - We set `k = 5`, so the score is the Euclidean distance to the fifth
   nearest training city.
-- We use the 95th percentile of the training scores as the cutoff. To find
-  this cutoff, we leave out each city's distance to itself.
+  
+- We use the 95th percentile of the training scores as the cutoff. Training scores are calculated using the five nearest other cities.
 
-```{r knn-counts}
-train_counts <- count_stat(y_train_pred)
-test_counts <- count_stat(y_test_pred)
-kable(
-  data.frame(Split = c("Training", "Test"),
+```{r}
+kable(data.frame(Split = c("Training", "Test"),
              Normal = c(train_counts[1], test_counts[1]),
              Outlier = c(train_counts[2], test_counts[2])),
   align = "lrr",
@@ -683,105 +762,198 @@ kable(
 
 ## KNN Outlier Scores and Cutoff
 
-```{r knn-show-histogram-code, ref.label="knn-histogram-code", echo=TRUE, eval=FALSE}
+```{r, echo = TRUE, eval = FALSE}
+
+ggplot(data.frame(y_train_scores), aes(x = y_train_scores)) +
+    geom_histogram(bins = 30, fill = "#1F77B4") +
+    geom_vline(xintercept = threshold,
+      linetype = "dashed", color = "red3"
+    ) + labs(title = "KNN scores for training cities",
+      x = "KNN outlier score (standardized distance)", y = "Count"
+    )
+
 ```
 
 ## KNN Outlier Scores and Cutoff
 
-```{r knn-show-histogram-call, ref.label=c("knn-theme-code", "knn-score-histogram"), echo=TRUE, eval=FALSE}
+```{r, fig.width=10, fig.height=3.8}
+
+ggplot(data.frame(y_train_scores), aes(x = y_train_scores)) +
+    geom_histogram(bins = 30, fill = "#1F77B4") +
+    geom_vline(xintercept = threshold,
+      linetype = "dashed", color = "red3"
+    ) + labs(title = "KNN scores for training cities",
+      x = "KNN outlier score (standardized distance)", y = "Count"
+    )
+
 ```
 
-## KNN Outlier Scores and Cutoff
+The dashed line marks the 95th-percentile cutoff of `r round(threshold, 2)`. Training scores are calculated using each city's five nearest other cities, while test scores are calculated using the five nearest cities in the training set. Cities with scores above the cutoff are flagged.
 
-```{r knn-score-histogram, fig.width=7, fig.height=3.5, out.width="78%", fig.align="center"}
-knn_histogram(y_train_scores, "KNN scores for training cities",
-              "KNN outlier score (standardized distance)", threshold)
+## Descriptive Statistics
+
+```{r, echo = TRUE}
+kable(knn_test_summary[, c("Group", "Count", "Count %", "murder_rate", "rape_rate", "robbery_rate", "aggravated_assault_rate")], col.names = c("Group", "Count", "Count (%)", "Murder", "Rape", "Robbery", "Aggrav. assault"), digits = 2)
+kable(knn_test_summary[, c("Group", "burglary_rate", "larceny_theft_rate", "motor_vehicle_theft_rate", "arson_rate", "Anomaly_Score")], col.names = c("Group", "Burglary", "Larceny theft", "Vehicle theft", "Arson", "KNN score"), digits = 2)
 ```
 
-The dashed line marks the cutoff of `r round(threshold, 2)`. For this plot,
-we score the training cities again, so each city can count itself as a
-neighbor at distance zero. We flag test cities with scores above the cutoff.
-
-## Descriptive Statistics by KNN Flag
-
-```{r knn-show-summary-code, ref.label=c("knn-summary-code", "knn-table-data"), echo=TRUE, eval=FALSE}
-```
-
-## Descriptive Statistics by KNN Flag
-
-```{r knn-show-summary-table, ref.label="knn-descriptive-table", echo=TRUE, eval=FALSE}
-```
-
-## Descriptive Statistics by KNN Flag
-
-```{r knn-descriptive-table}
-knitr::kable(
-  knn_test_summary[, c("Group", "Count", "Count %", "murder_rate", "rape_rate",
-                       "robbery_rate", "aggravated_assault_rate")],
-  col.names = c("Group", "Count", "Count (%)", "Murder", "Rape",
-                "Robbery", "Aggrav. assault"), digits = 2
-)
-knitr::kable(
-  knn_test_summary[, c("Group", "burglary_rate", "larceny_theft_rate",
-                       "motor_vehicle_theft_rate", "arson_rate", "Anomaly_Score")],
-  col.names = c("Group", "Burglary", "Larceny theft", "Vehicle theft",
-                "Arson", "KNN score"), digits = 2
-)
-```
-
-For each group of test cities, we report the average crime rates per 100,000 residents.
+For each group of test cities, we report the average crime rates per 100,000 residents. We compare the average crime rates of cities flagged as outliers with those classified as normal. Outliers represent cities with unusual combinations of crime rates relative to the training data, rather than cities with necessarily high rates of every individual crime.
 
 ## Visualizing Cities Flagged by KNN
 
-```{r knn-show-scatter-code, ref.label=c("knn-scatter-code", "knn-scatter-plot"), echo=TRUE, eval=FALSE}
+```{r, echo = TRUE, eval = FALSE}
+crime_test$Group <- factor(y_test_pred, levels = 0:1, labels = c("Normal", "Outlier"))
+
+ggplot(crime_test[order(crime_test$Group), ], aes(x = robbery_rate, y = burglary_rate, fill = Group)) +
+  geom_point(shape = 21, colour = "grey25", stroke = 0.2,
+                        size = 1.9) +
+  scale_fill_manual(values = c(Normal = "steelblue", Outlier = "maroon")) +
+  labs(
+    title = "Scatter plot of test cities",
+    x = "Robberies per 100,000 residents", y = "Burglaries per 100,000 residents"
+  ) +
+  theme_minimal()
 ```
 
 ## Visualizing Cities Flagged by KNN
 
-```{r knn-scatter-plot, fig.width=7, fig.height=4, out.width="78%", fig.align="center"}
-knn_scatter(knn_data$crime_test, y_test_pred)
+```{r, fig.width=10, fig.height=3.8}
+crime_test$Group <- factor(y_test_pred, levels = 0:1, labels = c("Normal", "Outlier"))
+
+ggplot(crime_test[order(crime_test$Group), ], aes(x = robbery_rate, y = burglary_rate, fill = Group)) +
+  geom_point(shape = 21, colour = "lightgrey", stroke = 0.2,
+                        size = 1.9) +
+  scale_fill_manual(values = c(Normal = "steelblue", Outlier = "maroon")) +
+  labs(
+    title = "Scatter plot of test cities",
+    x = "Robberies per 100,000 residents", y = "Burglaries per 100,000 residents"
+  ) +
+  theme_minimal()
 ```
 
 We plot robbery and burglary here. KNN uses all eight rates to flag cities.
 
 ## Combining KNN Scores by Average
 
-```{r knn-show-average-code, ref.label="knn-average-code", echo=TRUE, eval=FALSE}
+We now fit the model for multiple $k$ values
+
+```{r, echo = TRUE}
+# average the scores from the 20 values of k
+knn_average <- function(X_train, X_test, k_list = seq(10, 200, by = 10)) {
+  max_k <- max(k_list)
+  train_distances <- FNN::get.knn(X_train, k = max_k)$nn.dist
+
+  # test distances measured against the training set
+  test_distances <- FNN::get.knnx(X_train, X_test, k = max_k)$nn.dist
+
+  train_scores <- train_distances[, k_list, drop = FALSE]
+  test_scores <- test_distances[, k_list, drop = FALSE]
+
+  # standardize
+  centers <- colMeans(train_scores)
+  centered_train <- sweep(train_scores, 2, centers, "-")
+
+  scales <- sqrt(colMeans(centered_train^2))
+  scales[scales == 0] <- 1
+
+  train_scaled <- scale(train_scores, center = centers, scale = scales)
+  test_scaled <- scale(test_scores, center = centers, scale = scales)
+
+  list(train = rowMeans(train_scaled), test = rowMeans(test_scaled))
+}
 ```
 
 ## Combining KNN Scores by Average
 
-```{r knn-show-average-results, ref.label=c("knn-average-model", "knn-average-histogram"), echo=TRUE, eval=FALSE}
-```
-
-## Combining KNN Scores by Average
-
-```{r knn-average-model, include=FALSE}
+```{r, echo = TRUE}
 knn_combined <- knn_average(X_train, X_test)
+
+average_threshold <- quantile(knn_combined$train, 0.95, names = FALSE)
+
+average_train_pred <- as.integer(knn_combined$train > average_threshold)
+average_test_pred <- as.integer(knn_combined$test > average_threshold)
+
 average_train_summary <- descriptive_stat_threshold(
-  crime_train_rates, knn_combined$train, threshold = 1
-)
+  crime_train_rates, knn_combined$train,
+  threshold = average_threshold)
+
 average_test_summary <- descriptive_stat_threshold(
-  crime_test_rates, knn_combined$test, threshold = 0.5
-)
+  crime_test_rates, knn_combined$test,
+  threshold = average_threshold)
+
+average_train_counts <- count_stat(average_train_pred)
+average_test_counts <- count_stat(average_test_pred)
 ```
 
-```{r knn-average-histogram, fig.width=7, fig.height=3.35, out.width="74%", fig.align="center"}
-knn_histogram(knn_combined$train, "Average KNN scores for training cities",
-              "Average standardized KNN score", threshold = 1)
+## Predictions
+
+```{r, echo = TRUE}
+kable(data.frame(
+    Split = c("Training", "Test"),
+    Normal = c(average_train_counts[1],
+      average_test_counts[1]),
+    Outlier = c(average_train_counts[2],
+      average_test_counts[2]
+    )
+  ), align = "lrr", caption = "Number of cities in each group (combined KNN)")
 ```
 
-We try 20 values of `k` from 10 to 200 in steps of 10. For each `k`, we
+## Average KNN Anomaly Scores
+
+```{r, echo = TRUE, eval = FALSE}
+ ggplot(data.frame(knn_combined$train), aes(x = knn_combined$train)) +
+    geom_histogram(bins = 30, fill = "#1F77B4") +
+    geom_vline(
+      xintercept = average_threshold,
+      linetype = "dashed",
+      color = "red3"
+    ) +
+    labs(title = "Average KNN scores for training cities",
+      x = "Average standardized KNN score", y = "Count"
+    )
+```
+
+## Average KNN Anomaly Scores
+
+```{r, fig.width=10, fig.height=3.8}
+ ggplot(data.frame(knn_combined$train), aes(x = knn_combined$train)) +
+    geom_histogram(bins = 30, fill = "#1F77B4") +
+    geom_vline(
+      xintercept = average_threshold,
+      linetype = "dashed",
+      color = "red3"
+    ) +
+    labs(title = "Average KNN scores for training cities",
+      x = "Average standardized KNN score", y = "Count"
+    )
+```
+
+We try 20 values of $k$ from 10 to 200 in steps of 10. For each $k$, we
 standardize the scores using the training data. Then we average the 20 scores
-for each city.
-
-With a cutoff of 1, we flag
-`r sum(average_train_summary$Count[average_train_summary$Group == "Outlier"])`
-training cities. With a cutoff of 0.5, we flag
-`r sum(average_test_summary$Count[average_test_summary$Group == "Outlier"])`
-test cities.
+for each city. We use the 95th percentile of the training scores as the cutoff and apply it to both the training and test sets. Cities with scores above this cutoff are flagged as potential outliers.
 
 # 5. Interpretations
+
+## Baseline Comparison
+
+```{r, echo = TRUE, eval = FALSE}
+p1 <- iforest_scatter +
+  labs(title = "Isolation Forest") +
+  scale_color_manual(
+    values = c("0" = "navyblue", "1" = "maroon"),
+    labels = c("Normal", "Outlier")
+  ) +
+  theme(legend.position = "bottom")
+
+p2 <- knn_scatter(crime_test, y_test_pred) +
+  labs(title = "K-Nearest Neighbors") +
+  scale_fill_manual(
+    values = c("Normal" = "navy", "Outlier" = "maroon")
+  )
+
+p1 + p2
+
+```
 
 ## Baseline Comparison
 - Both methods use all eight crime rate variables.
@@ -798,7 +970,7 @@ p1 <- iforest_scatter +
   ) +
   theme(legend.position = "bottom")
 
-p2 <- knn_scatter(knn_data$crime_test, y_test_pred) +
+p2 <- knn_scatter(crime_test, y_test_pred) +
   labs(title = "K-Nearest Neighbors") +
   scale_fill_manual(
     values = c("Normal" = "navy", "Outlier" = "maroon")
@@ -808,25 +980,17 @@ p1 + p2
 
 ```
 
-
 ## Agreement Between Methods 
-```{r method-agreement, include=FALSE}
-if_flags <- data.frame(
-  city = iforest_results$city,
+```{r, echo = TRUE, eval = FALSE}
+if_flags <- data.frame(city = iforest_results$city,
   state = iforest_results$state,
-  IF = iforest_results$anomaly
-)
+  IF = iforest_results$anomaly)
 
-knn_flags <- data.frame(
-  city = knn_data$crime_test$city,
-  state = knn_data$crime_test$state,
-  KNN = y_test_pred
-)
+knn_flags <- data.frame(city = crime_test$city,
+  state = crime_test$state,
+  KNN = y_test_pred)
 
-comparison <- merge(
-  if_flags, knn_flags,
-  by = c("city", "state")
-)
+comparison <- merge(if_flags, knn_flags, by = c("city", "state"))
 
 both_normal <- sum(comparison$IF == 0 & comparison$KNN == 0)
 if_only <- sum(comparison$IF == 1 & comparison$KNN == 0)
@@ -834,14 +998,35 @@ knn_only <- sum(comparison$IF == 0 & comparison$KNN == 1)
 both_outliers <- sum(comparison$IF == 1 & comparison$KNN == 1)
 
 agreement <- mean(comparison$IF == comparison$KNN)
+jaccard <- both_outliers / (both_outliers + if_only + knn_only)
 
-jaccard <- both_outliers /
-  (both_outliers + if_only + knn_only)
+outlier_sets <- list("Isolation Forest" = which(comparison$IF == 1),
+  "KNN" = which(comparison$KNN == 1))
+```
 
-outlier_sets <- list(
-  "Isolation Forest" = which(comparison$IF == 1),
-  "KNN" = which(comparison$KNN == 1)
-)
+
+## Agreement Between Methods 
+```{r}
+if_flags <- data.frame(city = iforest_results$city,
+  state = iforest_results$state,
+  IF = iforest_results$anomaly)
+
+knn_flags <- data.frame(city = crime_test$city,
+  state = crime_test$state,
+  KNN = y_test_pred)
+
+comparison <- merge(if_flags, knn_flags, by = c("city", "state"))
+
+both_normal <- sum(comparison$IF == 0 & comparison$KNN == 0)
+if_only <- sum(comparison$IF == 1 & comparison$KNN == 0)
+knn_only <- sum(comparison$IF == 0 & comparison$KNN == 1)
+both_outliers <- sum(comparison$IF == 1 & comparison$KNN == 1)
+
+agreement <- mean(comparison$IF == comparison$KNN)
+jaccard <- both_outliers / (both_outliers + if_only + knn_only)
+
+outlier_sets <- list("Isolation Forest" = which(comparison$IF == 1),
+  "KNN" = which(comparison$KNN == 1))
 ```
 
 ```{r venn-comparison, echo=FALSE, message=FALSE, warning=FALSE, fig.width=7, fig.height=3, out.height="0.47\\textheight", fig.align="center"}
@@ -860,12 +1045,38 @@ Both identified 81 of the same cities as outliers.
   `r round(100 * jaccard, 2)`%.
 - Agreement suggests consistency across methods,
   but does not establish classification accuracy.
+  
+## Interpretation of Detected Anomalies
+
+```{r, echo = TRUE, eval = FALSE}
+if_ratio <- sapply(rate_vars, function(v) { mean(iforest_results[[v]][iforest_results$anomaly == 1]) / mean(iforest_results[[v]][iforest_results$anomaly == 0])})
+
+knn_ratio <- sapply(rate_vars, function(v) {mean(crime_test_rates[[v]][y_test_pred == 1]) / mean(crime_test_rates[[v]][y_test_pred == 0])})
+
+ratio_table <- data.frame(Crime = c("Murder", "Rape", "Robbery","Aggravated Assault", "Burglary", "Larceny Theft", "Motor Vehicle Theft", "Arson"
+  ),`Isolation Forest` = round(if_ratio, 2), KNN = round(knn_ratio, 2), check.names = FALSE)
+
+ratio_long <- ratio_table %>% pivot_longer(cols = -Crime, names_to = "Method", values_to = "Ratio")
+
+ggplot(ratio_long, aes(x = reorder(Crime, Ratio), y = Ratio, fill = Method)) +
+  geom_col(position = "dodge", width = 0.7) +
+  geom_text(aes(label = sprintf("%.2f", Ratio)),
+    position = position_dodge(0.8), hjust = -0.15,
+    size = 3) +
+  geom_hline(yintercept = 1, linetype = "dashed",
+    color = "black") +
+  coord_flip() +
+  scale_fill_manual(values = c("Isolation Forest" = "navyblue",
+               "KNN" = "maroon")) +
+  labs(x = NULL, y = "Outlier / Normal Crime Rate", fill = NULL
+  ) + theme_classic() + theme(legend.position = "bottom")
+```
 
 ## Interpretation of Detected Anomalies
 :::::::::::::: {.columns}
 ::: {.column width="55%"}
 
-```{r comparison, echo=FALSE}
+```{r}
 
 if_ratio <- sapply(rate_vars, function(v) {
   mean(iforest_results[[v]][iforest_results$anomaly == 1]) /
@@ -938,6 +1149,33 @@ ggplot(ratio_long,
 ::::::::::::::
 
 ## Anomaly Score Correlation
+```{r, echo = TRUE, eval = FALSE}
+if_scores <- data.frame(city = iforest_results$city, state = iforest_results$state, IF_score = iforest_results$score)
+
+knn_results <- data.frame(city = crime_test$city, state = crime_test$state, KNN_score = knn_scores(X_train, k = 5, query = X_test))
+
+score_comparison <- merge(if_scores, knn_results, by = c("city", "state"))
+
+score_correlation <- cor(score_comparison$IF_score, score_comparison$KNN_score, method = "spearman")
+
+ggplot(score_comparison, aes(x = IF_score, y = KNN_score)) +
+  geom_point(color = "navyblue", alpha = 0.5) +
+  geom_vline(xintercept = iforest_threshold,
+    linetype = "dashed", color = "maroon"
+  ) + geom_hline(
+    yintercept = 2.68,
+    linetype = "dashed", color = "maroon"
+  ) +
+  labs( title = "Comparison of Anomaly Scores",
+    subtitle = paste("Spearman correlation:", round(score_correlation, 3)),
+    x = "Isolation Forest Score",
+    y = "KNN Score"
+  ) +
+  theme_classic()
+```
+
+## Anomaly Score Correlation
+
 ```{r anomaly-comp, echo=FALSE, message=FALSE, fig.width=7, fig.height=3.5, out.height="0.52\\textheight", fig.align="center"}
 if_scores <- data.frame(
   city = iforest_results$city,
@@ -946,12 +1184,12 @@ if_scores <- data.frame(
 )
 
 knn_results <- data.frame(
-  city = knn_data$crime_test$city,
-  state = knn_data$crime_test$state,
+  city = crime_test$city,
+  state = crime_test$state,
   KNN_score = knn_scores(
-    knn_data$X_train,
+    X_train,
     k = 5,
-    query = knn_data$X_test
+    query = X_test
   )
 )
 
@@ -989,12 +1227,35 @@ ggplot(score_comparison,
   theme_classic()
 
 ```
-- Spearman correlation: `r round(score_correlation, 3)`,
-  indicating a strong positive relationship.
-- Both methods rank cities similarly in terms of
-  anomalous behavior.
+
+- Spearman correlation: `r round(score_correlation, 3)`, indicating a strong positive relationship.
+
+- Both methods rank cities similarly in terms of anomalous behavior.
+
 - Dashed lines represent the respective anomaly cutoffs.
+
 - Differences remain among some individual cities.
+
+## Impact of Model and Threshold Selection
+
+```{r, echo = TRUE, eval = FALSE}
+model_counts <- data.frame(Method = c("Isolation Forest", "Baseline KNN", "Combined KNN"), Count = c(93, 96, 350))
+
+model_counts$Percentage <- 100 * model_counts$Count / nrow(comparison)
+
+model_counts$Method <- factor(model_counts$Method, levels = c("Isolation Forest", "Baseline KNN", "Combined KNN"))
+
+ggplot(model_counts, aes(x = Method, y = Count, fill = Method)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = paste0(Count, " (", round(Percentage, 2), "%)")),
+    vjust = -0.5, size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c("Isolation Forest" = "navyblue", "Baseline KNN" = "maroon","Combined KNN" = "steelblue")) +
+  scale_y_continuous(limits = c(0, 400)) +
+  labs(x = NULL, y = "Number of Outlier Cities") +
+  theme_classic() + theme(legend.position = "none")
+```
 
 ## Impact of Model and Threshold Selection
 
@@ -1115,3 +1376,57 @@ Liu, F. T., Ting, K. M., & Zhou, Z.-H. (2008). Isolation Forest. 2008 Eighth IEE
 
 
 Ramaswamy, S., Rastogi, R., & Shim, K. (2000). Efficient algorithms for mining outliers from large data sets. ACM SIGMOD Record, 29(2), 427–438. https://doi.org/10.1145/335191.335437
+
+
+## Appendix: Data Cleaning
+
+```{r, echo = TRUE, eval = FALSE}
+crime <- read.csv("CIUS_Table_8_Offenses_Known_to_Law_Enforcement_by_State_by_City_2025.csv", skip = 3)
+
+#removes footnotes and empty city rows
+crime <- crime[!is.na(crime$City) & crime$City != "", ]
+
+#removes extra column
+crime$X <- NULL
+
+#renames columns for simplicity
+colnames(crime) <- c("state", "city", "population", "violent_crime", "murder", "rape", "robbery", "aggravated_assault", "property_crime", "burglary", "larceny_theft", "motor_vehicle_theft", "arson")
+
+#converts variables to numeric
+crime[, 3:13] <- lapply(crime[, 3:13], function(x) {
+  as.numeric(gsub(",", "", x))
+})
+
+#removes observations with missing arson values (only var with missing vals)
+crime <- crime[!is.na(crime$arson), ]
+```
+
+## 
+
+```{r, echo = TRUE, eval = FALSE}
+#removes aggregate crime totals (violent_crime and property_crime) to avoid redundancy
+crime <- subset(crime, select = -c(violent_crime, property_crime))
+
+#removes observations with invalid population values
+crime <- subset(crime, population > 0)
+
+#excludes cities with fewer than 10,000 residents because a small number of crimes can cause disproportionately high crime rates.
+crime <- subset(crime, population >= 10000)
+
+#stores the crime category names in a vector to calculate rates for each category
+crime_vars <- c("murder", "rape", "robbery",
+                "aggravated_assault", "burglary",
+                "larceny_theft", "motor_vehicle_theft",
+                "arson")
+
+#creates new columns containing crime rates per 100,000 residents
+#to account for differences in population sizes across cities
+for (v in crime_vars) {
+  crime[[paste0(v, "_rate")]] <- 
+    (crime[[v]] / crime$population) * 100000
+}
+
+#stores the names of the crime rate columns
+rate_vars <- paste0(crime_vars, "_rate")
+```
+

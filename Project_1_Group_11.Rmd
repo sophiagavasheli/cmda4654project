@@ -441,11 +441,11 @@ test_pred <- as.integer(test_scores > iforest_threshold)
 \footnotesize
 
 ```{r, eval=FALSE, echo=TRUE}
-# Classifies cities as normal (0) or anomalous (1)
+#classifies cities as normal (0) or anomalous (1)
 train_pred <- as.integer(train_scores > iforest_threshold)
 test_pred <- as.integer(test_scores > iforest_threshold)
 
-# Creates a dataframe with testing results
+#creates a dataframe with testing results
 iforest_results <- data.frame(
   city = crime_test$city,
   state = crime_test$state,
@@ -454,7 +454,7 @@ iforest_results <- data.frame(
   anomaly = test_pred
 )
 
-# Sorts cities by anomaly score
+#sorts cities by anomaly score
 iforest_results <- iforest_results[
   order(iforest_results$score, decreasing = TRUE), ]
 
@@ -587,6 +587,34 @@ iforest_scatter
 - Some outliers appear close to normal cities because
   the scatterplot shows only two of the eight crime
   rates used by Isolation Forest
+
+
+## Code for Scatterplot
+
+\footnotesize
+
+```{r, eval=FALSE, echo=TRUE}
+# Compares robbery and burglary rates between normal cities and outliers
+iforest_scatter <- ggplot(
+  iforest_results[order(iforest_results$anomaly), ],
+  aes(x = robbery_rate, y = burglary_rate,
+      color = factor(anomaly))) +
+  geom_point(alpha = 0.7, size = 2) +
+  scale_color_manual(
+    values = c("0" = "navyblue", "1" = "maroon"),
+    labels = c("Normal", "Outlier")
+  ) +
+  labs(
+    title = "Isolation Forest: Crime Anomalies",
+    x = "Robberies per 100,000 Residents",
+    y = "Burglaries per 100,000 Residents",
+    color = "Classification"
+  ) +
+  theme_classic()
+```
+
+\normalsize
+---
 
 # 4. Real Dataset Example Part 2: KNN
 

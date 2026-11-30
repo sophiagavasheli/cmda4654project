@@ -74,27 +74,29 @@ knitr::opts_chunk$set(comment = "") # removes ## in output
 
 Methods for anomaly detection:
 
-- **Parametric-based:** Z-score, Grubbs’s test, Dixon’s test, Rosner’s test
-    - Good for small samples, normally distributed data
-    
-- **Proximity-based:**  K-nearest Neighbors, Isolation Forest,
-One-Class Support Vector Machine, Local Outlier Factor, and Clustering-Based
-Local Outlier Factor
-  -  Measure the nearness or closeness between data points. They assumed anomalies are distant from other points
-  
-- **Distance-based:** Histogram-Based Outlier Score, Empirical Cumulative Outlier Detection, and
-Gaussian Mixture Models
-  - Fit a distribution to detect outliers
-  
-- **Ensemble-based:**  IForest, Extreme Gradient Boosting-Based Outlier Detection
-  - Combine methods for better performance
-  
-The four methods we'll be covering today are unsupervised algorithms:
+- **Parametric-based:** Z-score, Grubbs's test, Dixon's test, Rosner's test
+  - Identify observations that deviate from an assumed statistical
+    distribution.
 
-- Isolation forests
-- Local outlier factors
-- Knn outliers (baseline method)
-- Histogram-based outlier scores
+- **Proximity-based:** K-nearest Neighbors
+  - Identify observations that are distant from their neighbors.
+
+- **Density-based:** Histogram-Based Outlier Score and Gaussian
+  Mixture Models
+  - Identify observations in regions of low estimated density.
+
+- **Isolation-based:** Isolation Forest
+  - Identify observations that are easier to isolate from the
+    remaining data.
+
+- **Ensemble-based:**
+  - Combine multiple models or anomaly scores to improve robustness.
+
+The three methods we'll be covering today are unsupervised algorithms:
+
+- Isolation Forest
+- K-nearest Neighbor Outliers (baseline method)
+- Histogram-Based Outlier Score
 
 ## Isolation Forests
 
@@ -116,28 +118,6 @@ The four methods we'll be covering today are unsupervised algorithms:
 - Results can vary due to random splitting.
 
 *Source: Liu et al. (2008)*
-
-
-## Local Outlier Factors
-
-**Main Idea:** Anomalies have lower local density than their neighbors.
-
-**How it Works:**
-
-- Identifies the nearest neighbors of each observation.
-- Estimates the local density surrounding each observation.
-- Compares its density to the densities of its neighbors.
-- Higher LOF scores indicate more anomalous observations.
-
-**Advantages:**
-
-- Can identify anomalies in regions with different densities.
-
-**Limitations:**
-
-- Sensitive to the choice of the number of neighbors.
-
-*Source: Breunig et al. (2000)*
 
 ## K-nearest Neighbor Outliers
 
@@ -186,17 +166,29 @@ The four methods we'll be covering today are unsupervised algorithms:
 
 ## HBOS Calculations
 
-The density of an observation $x_i$ is 
-$$f_i(x_i)  = \frac{\text{number of observations in the bin}}{\text{total number of observations * bin width}}$$
-For all $j$ features, the anomaly score of $x_i$ is 
-$$HBOS(x_i)=\sum_{j=1}^{d}-\log(f_j(x_{ij}))$$
-The negative logarithm makes low-density regions contribute large positive scores
+The estimated density of feature $j$ for observation $x_i$ is
 
-  - High HBOS score = observation falls in an uncommon region of the distribution
+$$
+f_j(x_{ij}) =
+\frac{\text{number of observations in the bin}}
+{\text{total number of observations} \times \text{bin width}}
+$$
 
-  - Low HBOS score = observation falls in an common region of the distribution
+Across all $d$ features, the anomaly score of $x_i$ is
 
-Because of the scoring, an observation can be anomalous because of one unusual feature
+$$
+HBOS(x_i)=\sum_{j=1}^{d}-\log(f_j(x_{ij}))
+$$
+
+The negative logarithm makes low-density regions contribute
+larger anomaly scores.
+
+- High HBOS score = observation has uncommon feature values.
+
+- Low HBOS score = observation has relatively common feature values.
+
+Because of this scoring method, an observation can be classified
+as anomalous due to a single unusual feature.
 
 
 # 2. Baby Example
@@ -948,8 +940,6 @@ ggplot(model_counts,
   further investigation rather than definitive conclusions.
 
 ## References
-
-Breunig, M. M., Kriegel, H.-P., Ng, R. T., & Sander, J. (2000). LOF: Identifying density-based local outliers. Proceedings of the 2000 ACM SIGMOD International Conference on Management of Data, SIGMOD ’00, 93–104. https://doi.org/10.1145/342009.335388
 
 
 Chandola, V., Banerjee, A., & Kumar, V. (2009). Anomaly detection: A survey. ACM Computing Surveys (CSUR), 41(3), 15:1-15:58. https://doi.org/10.1145/1541880.1541882

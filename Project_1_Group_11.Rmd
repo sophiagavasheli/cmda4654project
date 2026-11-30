@@ -436,6 +436,32 @@ test_pred <- as.integer(test_scores > iforest_threshold)
 
 --- 
 
+## Classifying and Ranking Anomalous Cities
+
+\footnotesize
+
+```{r, eval=FALSE, echo=TRUE}
+# Classifies cities as normal (0) or anomalous (1)
+train_pred <- as.integer(train_scores > iforest_threshold)
+test_pred <- as.integer(test_scores > iforest_threshold)
+
+# Creates a dataframe with testing results
+iforest_results <- data.frame(
+  city = crime_test$city,
+  state = crime_test$state,
+  crime_test[, rate_vars],
+  score = test_scores,
+  anomaly = test_pred
+)
+
+# Sorts cities by anomaly score
+iforest_results <- iforest_results[
+  order(iforest_results$score, decreasing = TRUE), ]
+
+head(iforest_results[, c("city", "state", "score", "anomaly")], 10)
+```
+\normalsize
+
 ## Anomaly Score Histogram
 ```{r, echo=FALSE, fig.width=8, fig.height=3.5}
 iforest_hist

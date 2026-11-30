@@ -24,7 +24,10 @@ library(dplyr)
 library(ggplot2)
 library(patchwork)
 library(FNN)
-
+library(ggVennDiagram)
+library(tidyr)
+library(venn)
+library(VennDiagram)
 
 knitr::opts_chunk$set(echo = FALSE)
 
@@ -636,20 +639,313 @@ test cities.
 # 5. Interpretations
 
 ## Baseline Comparison
-text (I would use the scatterplots to compare the two methods)
+- Both methods use all eight crime rate variables.
+- Isolation Forest identifies easily isolated cities,
+  while KNN identifies cities far from their neighbors.
+- The scatterplots display only two of the eight dimensions.
 
-## slide 
-text
+```{r baseline-comparison, echo=FALSE, fig.width=10, fig.height=3.8, message=FALSE}
+p1 <- iforest_scatter +
+  labs(title = "Isolation Forest") +
+  scale_color_manual(
+    values = c("0" = "navyblue", "1" = "maroon"),
+    labels = c("Normal", "Outlier")
+  ) +
+  theme(legend.position = "bottom")
 
-## slide
-text
+p2 <- knn_scatter(knn_data$crime_test, y_test_pred) +
+  labs(title = "K-Nearest Neighbors") +
+  scale_fill_manual(
+    values = c("Normal" = "navy", "Outlier" = "maroon")
+  )
+
+p1 + p2
+
+```
+
+
+## Agreement Between Methods 
+```{r method-agreement, include=FALSE}
+if_flags <- data.frame(
+  city = iforest_results$city,
+  state = iforest_results$state,
+  IF = iforest_results$anomaly
+)
+
+knn_flags <- data.frame(
+  city = knn_data$crime_test$city,
+  state = knn_data$crime_test$state,
+  KNN = y_test_pred
+)
+
+comparison <- merge(
+  if_flags, knn_flags,
+  by = c("city", "state")
+)
+
+both_normal <- sum(comparison$IF == 0 & comparison$KNN == 0)
+if_only <- sum(comparison$IF == 1 & comparison$KNN == 0)
+knn_only <- sum(comparison$IF == 0 & comparison$KNN == 1)
+both_outliers <- sum(comparison$IF == 1 & comparison$KNN == 1)
+
+agreement <- mean(comparison$IF == comparison$KNN)
+
+jaccard <- both_outliers /
+  (both_outliers + if_only + knn_only)
+
+outlier_sets <- list(
+  "Isolation Forest" = which(comparison$IF == 1),
+  "KNN" = which(comparison$KNN == 1)
+)
+```
+
+```{r venn-comparison, echo=FALSE, message=FALSE, warning=FALSE, fig.width=7, fig.height=3, out.height="0.47\\textheight", fig.align="center"}
+ggVennDiagram(
+  outlier_sets, label = "count") +
+  coord_flip() +
+  scale_fill_gradient(low = "grey", high = "steelblue") +
+  theme(legend.position = "none")
+```
+
+Both identified 81 of the same cities as outliers.
+
+- Overall agreement:
+  `r round(100 * agreement, 2)`%.
+- Outlier overlap (Jaccard similarity):
+  `r round(100 * jaccard, 2)`%.
+- Agreement suggests consistency across methods,
+  but does not establish classification accuracy.
+
+## Interpretation of Detected Anomalies
+:::::::::::::: {.columns}
+::: {.column width="55%"}
+
+```{r comparison, echo=FALSE}
+
+if_ratio <- sapply(rate_vars, function(v) {
+  mean(iforest_results[[v]][iforest_results$anomaly == 1]) /
+    mean(iforest_results[[v]][iforest_results$anomaly == 0])
+})
+
+knn_ratio <- sapply(rate_vars, function(v) {
+  mean(crime_test_rates[[v]][y_test_pred == 1]) /
+    mean(crime_test_rates[[v]][y_test_pred == 0])
+})
+
+ratio_table <- data.frame(
+  Crime = c(
+    "Murder", "Rape", "Robbery",
+    "Aggravated Assault", "Burglary",
+    "Larceny Theft", "Motor Vehicle Theft", "Arson"
+  ),
+  `Isolation Forest` = round(if_ratio, 2),
+  KNN = round(knn_ratio, 2),
+  check.names = FALSE
+)
+
+ratio_long <- ratio_table %>%
+  pivot_longer(
+    cols = -Crime,
+    names_to = "Method",
+    values_to = "Ratio"
+  )
+
+ggplot(ratio_long,
+       aes(x = reorder(Crime, Ratio),
+           y = Ratio, fill = Method)) +
+  geom_col(position = "dodge", width = 0.7) +
+  geom_text(
+    aes(label = sprintf("%.2f", Ratio)),
+    position = position_dodge(0.8),
+    hjust = -0.15,
+    size = 3
+  ) +
+  geom_hline(
+    yintercept = 1,
+    linetype = "dashed",
+    color = "black"
+  ) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c("Isolation Forest" = "navyblue",
+               "KNN" = "maroon")
+  ) +
+  labs(
+    x = NULL,
+    y = "Outlier / Normal Crime Rate",
+    fill = NULL
+  ) +
+  theme_classic() +
+  theme(legend.position = "bottom")
+```
+:::
+::: {.column width="45%"}
+
+- Flagged cities are candidates for further investigation.
+- Outlier cities exhibit higher average crime rates
+  across all eight crime categories.
+- Murder and robbery show the largest relative increases.
+- Both methods identify similar anomalous crime profiles.
+- Anomaly scores indicate unusual patterns rather
+  than overall city safety.
+  
+:::
+::::::::::::::
+
+## Anomaly Score Correlation
+```{r anomaly-comp, echo=FALSE, message=FALSE, fig.width=7, fig.height=3.5, out.height="0.52\\textheight", fig.align="center"}
+if_scores <- data.frame(
+  city = iforest_results$city,
+  state = iforest_results$state,
+  IF_score = iforest_results$score
+)
+
+knn_results <- data.frame(
+  city = knn_data$crime_test$city,
+  state = knn_data$crime_test$state,
+  KNN_score = knn_scores(
+    knn_data$X_train,
+    k = 5,
+    query = knn_data$X_test
+  )
+)
+
+score_comparison <- merge(
+  if_scores, knn_results,
+  by = c("city", "state")
+)
+
+score_correlation <- cor(
+  score_comparison$IF_score,
+  score_comparison$KNN_score,
+  method = "spearman"
+)
+
+ggplot(score_comparison,
+       aes(x = IF_score, y = KNN_score)) +
+  geom_point(color = "navyblue", alpha = 0.5) +
+  geom_vline(
+    xintercept = iforest_threshold,
+    linetype = "dashed", color = "maroon"
+  ) +
+  geom_hline(
+    yintercept = 2.68,
+    linetype = "dashed", color = "maroon"
+  ) +
+  labs(
+    title = "Comparison of Anomaly Scores",
+    subtitle = paste(
+      "Spearman correlation:",
+      round(score_correlation, 3)
+    ),
+    x = "Isolation Forest Score",
+    y = "KNN Score"
+  ) +
+  theme_classic()
+
+```
+- Spearman correlation: `r round(score_correlation, 3)`,
+  indicating a strong positive relationship.
+- Both methods rank cities similarly in terms of
+  anomalous behavior.
+- Dashed lines represent the respective anomaly cutoffs.
+- Differences remain among some individual cities.
+
+## Impact of Model and Threshold Selection
+
+```{r model-count-comparison, echo=FALSE, fig.width=7, fig.height=3.5, out.height="0.52\\textheight", fig.align="center"}
+model_counts <- data.frame(
+  Method = c(
+    "Isolation Forest",
+    "Baseline KNN",
+    "Combined KNN"
+  ),
+  Count = c(93, 96, 350)
+)
+
+model_counts$Percentage <-
+  100 * model_counts$Count / nrow(comparison)
+
+model_counts$Method <- factor(
+  model_counts$Method,
+  levels = c(
+    "Isolation Forest",
+    "Baseline KNN",
+    "Combined KNN"
+  )
+)
+
+ggplot(model_counts,
+       aes(x = Method, y = Count, fill = Method)) +
+  geom_col(width = 0.6) +
+  geom_text(
+    aes(label = paste0(
+      Count, " (", round(Percentage, 2), "%)"
+    )),
+    vjust = -0.5,
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Isolation Forest" = "navyblue",
+      "Baseline KNN" = "maroon",
+      "Combined KNN" = "steelblue"
+    )
+  ) +
+  scale_y_continuous(limits = c(0, 400)) +
+  labs(x = NULL, y = "Number of Outlier Cities") +
+  theme_classic() +
+  theme(legend.position = "none")
+```
+
+- Baseline models flagged approximately 5% of test cities.
+- Combined KNN flagged approximately 20% of test cities.
+- Different scoring methods and thresholds influence results.
+- More detected anomalies do not necessarily indicate
+  better performance.
 
 ## Limitations
 
-text
+**Data Limitations**
+
+- Differences in crime reporting may affect comparisons.
+- Excluding smaller cities and missing observations
+  limits generalizability.
+- Socioeconomic and demographic factors are not included.
+- A single year of data cannot capture temporal trends.
+
+**Methodological Limitations**
+
+- No ground-truth anomaly labels to evaluate accuracy.
+- The 95th percentile cutoff assumes approximately
+  5% of training observations are anomalous.
+- Results depend on feature scaling and model parameters.
+- Different thresholds limit comparisons with combined KNN.
+- Anomaly detection identifies unusual patterns, not causes.
 
 ## Key Takeaways
-text
+
+- Unsupervised anomaly detection identifies unusual
+  observations without labeled training data.
+
+- Isolation Forest and KNN flagged 93 and 96 test
+  cities, respectively.
+
+- Both methods identified 81 shared outliers,
+  resulting in a Jaccard similarity of 75%.
+
+- Both methods identified similar crime profiles,
+  with murder and robbery showing the largest
+  relative increases.
+
+- Spearman correlation of 0.844 indicates strong
+  agreement in anomaly score rankings.
+
+- Murder and robbery exhibit the largest relative
+  increases among outlier cities.
+
+- Anomaly detection provides a starting point for
+  further investigation rather than definitive conclusions.
 
 ## References
 

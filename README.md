@@ -5,12 +5,6 @@ there are lots of methods in this topic so i say we teach these 4 we can always 
 - knn (baseline method for real dataset)
 - histogram based outliers (method for baby example)
 
-slide deck divided in 5 sections:
-1. intro - alex
-2. baby example - sophia
-3. and 4. real dataset - diya, pooja
-5. interpretations - sarah
-
 ## TLDR
 https://en.wikipedia.org/wiki/Anomaly_detection
 

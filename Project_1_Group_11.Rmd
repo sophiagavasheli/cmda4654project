@@ -28,6 +28,7 @@ library(ggVennDiagram)
 library(tidyr)
 library(venn)
 library(VennDiagram)
+library(isotree)
 
 knitr::opts_chunk$set(echo = FALSE)
 
@@ -618,27 +619,46 @@ iforest_scatter <- ggplot(
 
 # 4. Real Dataset Example Part 2: KNN
 
+
 ## KNN Baseline for City Crime Rates
 
 ```{r knn-model, include=FALSE}
 source("knn.R", local = TRUE)
+knitr::read_chunk("knn.R")
+
 knn_data <- prepare_crime_knn(
   "CIUS_Table_8_Offenses_Known_to_Law_Enforcement_by_State_by_City_2025.csv"
 )
 X_train <- knn_data$X_train
 X_test <- knn_data$X_test
+```
 
+```{r knn-predictions, include=FALSE}
 knn <- knn_fit(X_train, k = 5, contamination = 0.05)
 y_train_scores <- knn_scores(X_train, knn$k, query = X_train)
 y_test_scores <- knn_scores(X_train, knn$k, query = X_test)
 threshold <- knn$threshold
 y_train_pred <- as.integer(y_train_scores > threshold)
 y_test_pred <- as.integer(y_test_scores > threshold)
+```
 
+```{r knn-table-data, include=FALSE}
 crime_train_rates <- knn_data$crime_train[knn_data$rate_vars]
 crime_test_rates <- knn_data$crime_test[knn_data$rate_vars]
-knn_test_summary <- descriptive_stat_threshold(crime_test_rates, y_test_scores, threshold)
+knn_test_summary <- descriptive_stat_threshold(
+  crime_test_rates, y_test_scores, threshold
+)
 ```
+
+```{r knn-show-score-code, ref.label="knn-score-code", echo=TRUE, eval=FALSE}
+```
+
+## KNN Baseline for City Crime Rates
+
+```{r knn-show-count-code, ref.label=c("knn-predictions", "knn-count-code", "knn-counts"), echo=TRUE, eval=FALSE}
+```
+
+## KNN Baseline for City Crime Rates
 
 Which cities have unusual combinations of crime rates?
 
@@ -663,6 +683,16 @@ kable(
 
 ## KNN Outlier Scores and Cutoff
 
+```{r knn-show-histogram-code, ref.label="knn-histogram-code", echo=TRUE, eval=FALSE}
+```
+
+## KNN Outlier Scores and Cutoff
+
+```{r knn-show-histogram-call, ref.label=c("knn-theme-code", "knn-score-histogram"), echo=TRUE, eval=FALSE}
+```
+
+## KNN Outlier Scores and Cutoff
+
 ```{r knn-score-histogram, fig.width=7, fig.height=3.5, out.width="78%", fig.align="center"}
 knn_histogram(y_train_scores, "KNN scores for training cities",
               "KNN outlier score (standardized distance)", threshold)
@@ -671,6 +701,16 @@ knn_histogram(y_train_scores, "KNN scores for training cities",
 The dashed line marks the cutoff of `r round(threshold, 2)`. For this plot,
 we score the training cities again, so each city can count itself as a
 neighbor at distance zero. We flag test cities with scores above the cutoff.
+
+## Descriptive Statistics by KNN Flag
+
+```{r knn-show-summary-code, ref.label=c("knn-summary-code", "knn-table-data"), echo=TRUE, eval=FALSE}
+```
+
+## Descriptive Statistics by KNN Flag
+
+```{r knn-show-summary-table, ref.label="knn-descriptive-table", echo=TRUE, eval=FALSE}
+```
 
 ## Descriptive Statistics by KNN Flag
 
@@ -693,11 +733,26 @@ For each group of test cities, we report the average crime rates per 100,000 res
 
 ## Visualizing Cities Flagged by KNN
 
+```{r knn-show-scatter-code, ref.label=c("knn-scatter-code", "knn-scatter-plot"), echo=TRUE, eval=FALSE}
+```
+
+## Visualizing Cities Flagged by KNN
+
 ```{r knn-scatter-plot, fig.width=7, fig.height=4, out.width="78%", fig.align="center"}
 knn_scatter(knn_data$crime_test, y_test_pred)
 ```
 
 We plot robbery and burglary here. KNN uses all eight rates to flag cities.
+
+## Combining KNN Scores by Average
+
+```{r knn-show-average-code, ref.label="knn-average-code", echo=TRUE, eval=FALSE}
+```
+
+## Combining KNN Scores by Average
+
+```{r knn-show-average-results, ref.label=c("knn-average-model", "knn-average-histogram"), echo=TRUE, eval=FALSE}
+```
 
 ## Combining KNN Scores by Average
 
